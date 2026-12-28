@@ -39,8 +39,14 @@ function getDemoSeedConfig({ env = process.env } = {}) {
     },
     company: {
       email: env.DEMO_COMPANY_EMAIL || 'empresa@lebux.com',
-      password: env.DEMO_COMPANY_PASSWORD || '',
+      password: env.DEMO_COMPANY_PASSWORD || 'Empresa@123',
+      cnpj: env.DEMO_COMPANY_CNPJ || '12345678000190',
       name: env.DEMO_COMPANY_NAME || 'Barbearia do Leonardo',
+    },
+    shopCompany: {
+      email: env.DEMO_SHOP_COMPANY_EMAIL || 'contato.barbearia-do-correa@lebux.com',
+      password: env.DEMO_SHOP_COMPANY_PASSWORD || 'Empresa@123',
+      name: env.DEMO_SHOP_COMPANY_NAME || 'Barbearia do Correa',
     },
   };
 }
@@ -91,7 +97,7 @@ async function ensureSeedUsers() {
         name: config.company.name,
         email: companyEmail,
         password_hash: hashed,
-        cnpj: generateDemoCnpj(),
+        cnpj: config.company.cnpj,
         role: 'company',
       })
       .select('*')
@@ -115,11 +121,66 @@ async function ensureSeedUsers() {
         .eq('id', firstShop.id);
       console.log(`✅ Barbearia "${firstShop.id}" vinculada à empresa`);
     }
-  } else if (!existingCompany.cnpj) {
+  } else {
+    const hashed = await bcrypt.hash(companyPassword, 12);
     await supabase
       .from('users')
-      .update({ cnpj: generateDemoCnpj(), role: 'company' })
+      .update({
+        password_hash: hashed,
+        cnpj: config.company.cnpj,
+        role: 'company',
+      })
       .eq('id', existingCompany.id);
+  }
+
+  const shopCompanyEmail = config.shopCompany.email;
+  const shopCompanyPassword = config.shopCompany.password;
+  const { data: existingShopCompany } = await supabase
+    .from('users')
+    .select('*')
+    .eq('email', shopCompanyEmail)
+    .single();
+
+  const shopCompanyHash = await bcrypt.hash(shopCompanyPassword, 12);
+  if (!existingShopCompany) {
+    const { data: shopCompany, error: shopCompanyError } = await supabase
+      .from('users')
+      .insert({
+        name: config.shopCompany.name,
+        email: shopCompanyEmail,
+        password_hash: shopCompanyHash,
+        cnpj: generateDemoCnpj(),
+        role: 'company',
+      })
+      .select('*')
+      .single();
+
+    if (shopCompanyError) {
+      console.error('Erro ao criar usuário da barbearia do Correa:', shopCompanyError);
+    } else {
+      const { data: correaShop } = await supabase
+        .from('barbershops')
+        .select('id')
+        .eq('name', config.shopCompany.name)
+        .limit(1)
+        .single();
+
+      if (correaShop) {
+        await supabase
+          .from('barbershops')
+          .update({ owner_id: shopCompany.id })
+          .eq('id', correaShop.id);
+      }
+    }
+  } else {
+    await supabase
+      .from('users')
+      .update({
+        password_hash: shopCompanyHash,
+        role: 'company',
+        cnpj: existingShopCompany.cnpj || generateDemoCnpj(),
+      })
+      .eq('id', existingShopCompany.id);
   }
 
   return { skipped: false };

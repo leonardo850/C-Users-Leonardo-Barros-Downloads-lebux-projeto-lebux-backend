@@ -163,27 +163,19 @@ router.post('/login', async (req, res) => {
   const { email, password } = req.body;
   const identifier = String(email || '').trim();
   const normalized = identifier.toLowerCase();
-    .from('users')
+
+  if (!identifier || !String(password || '')) {
     return res.status(400).json({ error: 'E-mail/CNPJ e senha são obrigatórios' });
-    .select('password_hash, token_version')
   }
 
-  if (resetInsertError) {
-    console.error('Falha ao registrar solicitação de redefinição:', resetInsertError.message);
-    return res.json(genericMsg);
-  }
   const cnpjIdentifier = normalizeCnpj(identifier);
-  const isCnpjLogin = /^\d{14}$/.test(cnpjIdentifier) && isValidCnpj(cnpjIdentifier);
+  const isCnpjLogin = /^\d{14}$/.test(cnpjIdentifier);
   const { data: user, error: loginError } = await supabase
-    return res.json(genericMsg);
+    .from('users')
     .select('*')
     .eq(isCnpjLogin ? 'cnpj' : 'email', isCnpjLogin ? cnpjIdentifier : normalized)
     .single();
 
-  const profileLimits = { name: 120, email: 254, phone: 32, address: 200, number: 20, complement: 100, city: 120, state: 2, zip_code: 16 };
-  if (Object.entries(profileLimits).some(([field, limit]) => payload[field] && payload[field].length > limit)) {
-    return res.status(400).json({ error: 'Um ou mais campos excedem o tamanho permitido' });
-  }
   if (loginError && loginError.code !== 'PGRST116') return res.status(500).json({ error: 'Erro ao autenticar' });
   if (!user) return res.status(401).json({ error: 'Credenciais inválidas' });
 
@@ -193,8 +185,7 @@ router.post('/login', async (req, res) => {
   const token = jwt.sign({ id: user.id, email: user.email, token_version: user.token_version || 0 }, process.env.JWT_SECRET, { expiresIn: '7d' });
   const { password_hash, ...safeUser } = user;
 
-  // Identificar empresa (CNPJ cadastrado)
-  const isCompany = Boolean(user.cnpj && isValidCnpj(user.cnpj));
+  const isCompany = Boolean(user.cnpj);
 
   const { data: barbershops } = isCompany
     ? await supabase.from('barbershops').select('id, name, address, city').eq('owner_id', user.id)
