@@ -57,8 +57,8 @@ async function ensureSeedUsers() {
     return { skipped: true };
   }
 
-  if (!config.admin.password || !config.company.password) {
-    console.warn('Seed demo desativado: senhas demo não configuradas.');
+  if (!config.company.password) {
+    console.warn('Seed demo desativado: senha da empresa não configurada.');
     return { skipped: true };
   }
 
@@ -74,7 +74,7 @@ async function ensureSeedUsers() {
     .eq('email', adminEmail)
     .single();
 
-  if (!existingAdmin) {
+  if (!existingAdmin && adminPassword) {
     const hashed = await bcrypt.hash(adminPassword, 12);
     await supabase.from('users').insert({
       name: config.admin.name,
